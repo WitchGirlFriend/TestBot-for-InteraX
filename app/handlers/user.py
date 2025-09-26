@@ -3,27 +3,25 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKe
 from app.db.session import AsyncSessionLocal
 from app.db.models import Product, CartItem
 from aiogram.types import InputMediaPhoto
+from app.keyboards.user import main_menu_kb, catalog_item_kb, cart_item_kb
 
 router = Router()
-# app/handlers/user.py
 
-from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
-from app.db.session import AsyncSessionLocal
-from app.db.models import Product, CartItem
-
-router = Router()
+@router.message(F.text == "/start")
+async def start_handler(message: Message):
+    await message.answer("Привет! Выберите действие:", reply_markup=main_menu_kb())
 
 # Команда /catalog
-@router.message(F.text == "/catalog")
-async def show_catalog(message: Message):
+@router.callback_query(F.data == "open_catalog")
+async def show_catalog(callback: CallbackQuery):
+    print("✅ Обработчик open_catalog сработал!")
     async with AsyncSessionLocal() as session:
         products = (await session.execute(
             Product.__table__.select()
         )).fetchall()
 
     if not products:
-        await message.answer("Каталог пуст 😔")
+        await callback.answer("Каталог пуст 😔")
         return
 
     keyboard = InlineKeyboardMarkup(
@@ -33,7 +31,8 @@ async def show_catalog(message: Message):
         ]
     )
 
-    await message.answer("Выберите модель из каталога:", reply_markup=keyboard)
+    await callback.message.answer("Выберите модель из каталога:", reply_markup=keyboard)
+    await callback.answer()
 
 # Показать карточку товара
 @router.callback_query(F.data.startswith("product_"))
@@ -51,7 +50,7 @@ async def show_product_card(callback: CallbackQuery):
 
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🛒 Добавить в корзину", callback_data=f"add_{product.id}")]
+            [InlineKeyboardButton(text="🛒 Добавить в корзину", callback_data=f"add_to_cart:{product.id}")]
         ]
     )
 
@@ -61,13 +60,14 @@ async def show_product_card(callback: CallbackQuery):
         reply_markup=keyboard,
         parse_mode="HTML"
     )
-
+    await callback.message.answer("Добавить в корзину", reply_markup=keyboard)
+    await callback.message.answer("Выберите модель из каталога:", reply_markup=keyboard)
     await callback.answer()
 
 # Добавить в корзину
-@router.callback_query(F.data.startswith("add_"))
+@router.callback_query(F.data.startswith("add_to_cart:"))
 async def add_to_cart(callback: CallbackQuery):
-    product_id = int(callback.data.split("_")[1])
+    product_id = int(callback.data.split(":")[1])
     user_id = callback.from_user.id
 
     async with AsyncSessionLocal() as session:
@@ -129,7 +129,7 @@ async def show_cart_item(callback: CallbackQuery):
 
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="❌ Удалить из корзины", callback_data=f"remove_{product.id}")]
+            [InlineKeyboardButton(text="❌ Удалить из корзины", callback_data=f"remove_from_cart:{product.id}")]
         ]
     )
 
@@ -143,9 +143,9 @@ async def show_cart_item(callback: CallbackQuery):
 
 
 # Удаление товара из корзины
-@router.callback_query(F.data.startswith("remove_"))
+@router.callback_query(F.data.startswith("remove_from_cart:"))
 async def remove_from_cart(callback: CallbackQuery):
-    product_id = int(callback.data.split("_")[1])
+    product_id = int(callback.data.split(":")[1])
     user_id = callback.from_user.id
 
     async with AsyncSessionLocal() as session:
