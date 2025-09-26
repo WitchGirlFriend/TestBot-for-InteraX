@@ -3,7 +3,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.types import BotCommand
 from aiogram.enums import ParseMode
 from app.config import BOT_TOKEN
-from app.handlers import common, user
+from app.handlers import common, user, admin
 
 import asyncio
 
@@ -16,6 +16,7 @@ async def main():
 
     # Регистрируем роутеры с помощью include_router
     dp.include_router(common.router)
+    dp.include_router(admin.router)
     dp.include_router(user.router)
 
     # Устанавливаем команды в меню у бота

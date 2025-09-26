@@ -7,14 +7,9 @@ from app.keyboards.user import main_menu_kb, catalog_item_kb, cart_item_kb
 
 router = Router()
 
-@router.message(F.text == "/start")
-async def start_handler(message: Message):
-    await message.answer("Привет! Выберите действие:", reply_markup=main_menu_kb())
-
 # Команда /catalog
 @router.callback_query(F.data == "open_catalog")
 async def show_catalog(callback: CallbackQuery):
-    print("✅ Обработчик open_catalog сработал!")
     async with AsyncSessionLocal() as session:
         products = (await session.execute(
             Product.__table__.select()
@@ -26,12 +21,12 @@ async def show_catalog(callback: CallbackQuery):
 
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text=product.name, callback_data=f"product_{product.id}")]
-            for (product,) in products
+            [InlineKeyboardButton(text=product.name, callback_data=f"product_{product.id}") for product in products]
+
         ]
     )
 
-    await callback.message.answer("Выберите модель из каталога:", reply_markup=keyboard)
+    await callback.message.answer("Выберите товар:", reply_markup=keyboard)
     await callback.answer()
 
 # Показать карточку товара
@@ -48,20 +43,13 @@ async def show_product_card(callback: CallbackQuery):
 
     text = f"<b>{product.name}</b>\nЦена: {product.price}₽"
 
-    keyboard = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="🛒 Добавить в корзину", callback_data=f"add_to_cart:{product.id}")]
-        ]
-    )
 
     await callback.message.answer_photo(
-        photo=product.image_url,
+        photo=product.image_file_id,
         caption=text,
-        reply_markup=keyboard,
+        reply_markup=catalog_item_kb(product.id),
         parse_mode="HTML"
     )
-    await callback.message.answer("Добавить в корзину", reply_markup=keyboard)
-    await callback.message.answer("Выберите модель из каталога:", reply_markup=keyboard)
     await callback.answer()
 
 # Добавить в корзину
@@ -88,9 +76,9 @@ async def add_to_cart(callback: CallbackQuery):
 
 
 # Команда /cart
-@router.message(F.text == "/cart")
-async def show_cart(message: Message):
-    user_id = message.from_user.id
+@router.callback_query(F.data == "open_cart")
+async def show_cart(callback: CallbackQuery):
+    user_id = callback.from_user.id
 
     async with AsyncSessionLocal() as session:
         result = await session.execute(
@@ -99,7 +87,7 @@ async def show_cart(message: Message):
         cart_items = result.fetchall()
 
     if not cart_items:
-        await message.answer("Ваша корзина пуста 🧺")
+        await callback.answer("Ваша корзина пуста 🧺")
         return
 
     keyboard = InlineKeyboardMarkup(
@@ -109,8 +97,8 @@ async def show_cart(message: Message):
         ]
     )
 
-    await message.answer("Ваши товары в корзине:", reply_markup=keyboard)
-
+    await callback.message.answer("Ваши товары в корзине:", reply_markup=keyboard)
+    await callback.answer()
 
 # Карточка товара из корзины
 @router.callback_query(F.data.startswith("cartitem_"))
@@ -127,16 +115,10 @@ async def show_cart_item(callback: CallbackQuery):
 
     text = f"<b>{product.name}</b>\nЦена: {product.price}₽"
 
-    keyboard = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="❌ Удалить из корзины", callback_data=f"remove_from_cart:{product.id}")]
-        ]
-    )
-
     await callback.message.answer_photo(
-        photo=product.image_url,
+        photo=product.image_file_id,
         caption=text,
-        reply_markup=keyboard,
+        reply_markup=cart_item_kb(product_id),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -156,5 +138,12 @@ async def remove_from_cart(callback: CallbackQuery):
         )
         await session.commit()
 
-    await callback.answer("Удалено из корзины ✅", show_alert=True)
+    await callback.answer("Удалено из корзины ✅", show_alert=True) #ЗДЕСЬ ВОЗНИКАЕТ НЕУДОБСТВО.
+    #Не проработано возвращение в главное меню после полной очистки корзины
     await callback.message.delete()
+
+@router.callback_query(F.data == "start_over")
+async def go_back_to_start(callback: CallbackQuery):
+    await callback.message.answer("Вы вернулись в главное меню:", reply_markup=main_menu_kb())
+    await callback.message.delete()
+    await callback.answer()
